@@ -23,8 +23,9 @@ PICo needs Python 3.11 or newer.
     python tests/test_pico.py          # about 10 s, should print "ok" six times
     python run.py input_deck.toml
 
-The example takes 1 to 3 minutes and writes 74 MB to `results/example`. To plot the electron density
-at the end of the run:
+The example takes about 1 minute on a laptop with an Apple M1 Pro processor and can take a few minutes
+on slower computers. It writes 74 MB to `results/example`. To plot the electron density at the end of
+the run:
 
 ```python
 import h5py
