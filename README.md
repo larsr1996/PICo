@@ -6,9 +6,9 @@ plasma wave, which accelerates electrons to tens of MeV within a tenth of a mill
 
 ![Laser pulse, plasma wave and accelerated electrons in a PICo simulation](docs/wakefield.png)
 
-*Result of the example input deck after 100 µm: the laser pulse (red and blue) pushes the plasma
-electrons (grey) aside and leaves a bubble behind it. Electrons trapped at the rear of the bubble
-are accelerated (coloured by energy).*
+*The example input deck after 100 µm, here with a finer grid (24 x 16 instead of 20 x 5 cells per laser
+wavelength): the laser pulse (red and blue) pushes the plasma electrons (grey) aside and leaves a bubble
+behind it. Electrons trapped at the rear of the bubble are accelerated (coloured by energy).*
 
 The code consists of about 600 lines of Python and is written to be read. It uses NumPy arrays; only
 the two slowest loops over the particles are compiled with [Numba](https://numba.pydata.org). It is
