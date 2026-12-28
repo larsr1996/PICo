@@ -7,11 +7,17 @@ The fields do not depend on z. The coordinate z has no influence on the simulati
 it only records how far a particle has moved out of the (x, y) plane.
 
 Inside the code y is measured from the edge of the grid. The output uses y = 0 on the axis.
+
+Nearly all of the computing time is spent in two loops over the particles, `interpolate`
+and `deposit`. The line @njit above them lets Numba translate them to machine code when
+they are first called. It does not change what they compute. With `boundscheck`, a particle
+outside of the grid stops the program with an error message, as in ordinary Python.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
+from numba import njit
 from scipy.constants import c
 
 
@@ -39,20 +45,24 @@ def cell_and_fraction(position):
     return cell, position - cell
 
 
+@njit(cache=True, boundscheck=True)
 def interpolate(field, X, Y):
     """Value of `field` at the positions (X, Y), given in units of cells.
 
     Each of the four surrounding grid points contributes with a weight that
     decreases linearly with its distance from the particle.
     """
-    i, wx = cell_and_fraction(X)
-    j, wy = cell_and_fraction(Y)
-    return (
-        field[i, j] * (1 - wx) * (1 - wy)
-        + field[i + 1, j] * wx * (1 - wy)
-        + field[i, j + 1] * (1 - wx) * wy
-        + field[i + 1, j + 1] * wx * wy
-    )
+    result = np.empty(X.size)
+    for n in range(X.size):
+        i, j = int(X[n]), int(Y[n])  # cell in which the particle is
+        wx, wy = X[n] - i, Y[n] - j  # position inside of this cell, 0...1
+        result[n] = (
+            field[i, j] * (1 - wx) * (1 - wy)
+            + field[i + 1, j] * wx * (1 - wy)
+            + field[i, j + 1] * (1 - wx) * wy
+            + field[i + 1, j + 1] * wx * wy
+        )
+    return result
 
 
 def fields_at_particles(f, p, x_min, dx, dy):
@@ -119,45 +129,53 @@ def add_to_grid(shape, i, j, values):
 
 
 def current_density(p, x_old, y_old, x_min, dt, dx, dy, shape):
-    """Current density J of particles that moved from (x_old, y_old) to (p.x, p.y).
+    """Current density J of particles that moved from (x_old, y_old) to (p.x, p.y)."""
+    X1, X2 = (x_old - x_min) / dx, (p.x - x_min) / dx
+    Y1, Y2 = y_old / dy, p.y / dy
+    vz = c * p.uz / gamma(p.ux, p.uy, p.uz)
+    charge_density = p.charge * p.weight / (dx * dy)
+
+    Jx, Jy, Jz = np.zeros(shape), np.zeros(shape), np.zeros(shape)
+    deposit(Jx, Jy, Jz, X1, Y1, X2, Y2, vz, charge_density, dx / dt, dy / dt)
+    return Jx, Jy, Jz
+
+
+@njit(cache=True, boundscheck=True)
+def deposit(Jx, Jy, Jz, X1, Y1, X2, Y2, vz, charge_density, dx_dt, dy_dt):
+    """Add the current of every particle to the grid.
 
     Method of Umeda et al., Comput. Phys. Commun. 156, 73 (2003): a path that
     crosses into another cell is split at the cell boundary, so that each of the
     two pieces lies in one cell. Charge is then conserved exactly, and Gauss's
     law stays fulfilled without ever being solved.
     """
-    X1, X2 = (x_old - x_min) / dx, (p.x - x_min) / dx
-    Y1, Y2 = y_old / dy, p.y / dy
-    i1, i2 = np.floor(X1).astype(int), np.floor(X2).astype(int)
-    j1, j2 = np.floor(Y1).astype(int), np.floor(Y2).astype(int)
+    for n in range(X1.size):
+        i1, i2 = int(X1[n]), int(X2[n])
+        j1, j2 = int(Y1[n]), int(Y2[n])
 
-    # point where the path is split: the cell boundary, or the middle of the path
-    X_split = np.where(i1 == i2, (X1 + X2) / 2, np.maximum(i1, i2))
-    Y_split = np.where(j1 == j2, (Y1 + Y2) / 2, np.maximum(j1, j2))
+        # point where the path is split: the cell boundary, or the middle of the path
+        X_split = (X1[n] + X2[n]) / 2 if i1 == i2 else max(i1, i2)
+        Y_split = (Y1[n] + Y2[n]) / 2 if j1 == j2 else max(j1, j2)
 
-    charge_density = p.charge * p.weight / (dx * dy)
-    vz = c * p.uz / gamma(p.ux, p.uy, p.uz)
+        pieces = ((X1[n], Y1[n], X_split, Y_split, i1, j1),
+                  (X_split, Y_split, X2[n], Y2[n], i2, j2))
+        for Xa, Ya, Xb, Yb, i, j in pieces:
+            jx = charge_density[n] * (Xb - Xa) * dx_dt
+            jy = charge_density[n] * (Yb - Ya) * dy_dt
+            jz = charge_density[n] * vz[n] / 2  # half of the time step for each piece
+            wx = (Xa + Xb) / 2 - i
+            wy = (Ya + Yb) / 2 - j
 
-    Jx, Jy, Jz = np.zeros(shape), np.zeros(shape), np.zeros(shape)
-    pieces = [(X1, Y1, X_split, Y_split, i1, j1), (X_split, Y_split, X2, Y2, i2, j2)]
-    for Xa, Ya, Xb, Yb, i, j in pieces:
-        jx = charge_density * (Xb - Xa) * dx / dt
-        jy = charge_density * (Yb - Ya) * dy / dt
-        jz = charge_density * vz / 2  # half of the time step for each piece
-        wx = (Xa + Xb) / 2 - i
-        wy = (Ya + Yb) / 2 - j
+            Jx[i, j] += jx * (1 - wy)
+            Jx[i, j + 1] += jx * wy
 
-        Jx += add_to_grid(shape, i, j, jx * (1 - wy))
-        Jx += add_to_grid(shape, i, j + 1, jx * wy)
+            Jy[i, j] += jy * (1 - wx)
+            Jy[i + 1, j] += jy * wx
 
-        Jy += add_to_grid(shape, i, j, jy * (1 - wx))
-        Jy += add_to_grid(shape, i + 1, j, jy * wx)
-
-        Jz += add_to_grid(shape, i, j, jz * (1 - wx) * (1 - wy))
-        Jz += add_to_grid(shape, i + 1, j, jz * wx * (1 - wy))
-        Jz += add_to_grid(shape, i, j + 1, jz * (1 - wx) * wy)
-        Jz += add_to_grid(shape, i + 1, j + 1, jz * wx * wy)
-    return Jx, Jy, Jz
+            Jz[i, j] += jz * (1 - wx) * (1 - wy)
+            Jz[i + 1, j] += jz * wx * (1 - wy)
+            Jz[i, j + 1] += jz * (1 - wx) * wy
+            Jz[i + 1, j + 1] += jz * wx * wy
 
 
 def number_density(p, x_min, dx, dy, shape):

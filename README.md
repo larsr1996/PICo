@@ -10,19 +10,21 @@ plasma wave, which accelerates electrons to tens of MeV within a tenth of a mill
 electrons (grey) aside and leaves a bubble behind it. Electrons trapped at the rear of the bubble
 are accelerated (coloured by energy).*
 
-The code consists of about 600 lines of plain NumPy and is written to be read. It is **not** meant
-for research: it runs on one core and has no ionisation, collisions or higher-order particle shapes.
+The code consists of about 600 lines of Python and is written to be read. It uses NumPy arrays; only
+the two slowest loops over the particles are compiled with [Numba](https://numba.pydata.org). It is
+**not** meant for research: it runs on one core and has no ionisation, collisions or higher-order
+particle shapes.
 
 ## Getting started
 
 PICo needs Python 3.11 or newer.
 
     pip install -r requirements.txt
-    python tests/test_pico.py          # about 15 s, should print "ok" six times
+    python tests/test_pico.py          # about 10 s, should print "ok" six times
     python run.py input_deck.toml
 
-The example takes about 6 minutes on one core and writes 74 MB to `results/example`. To plot the
-electron density at the end of the run:
+The example takes 1 to 3 minutes and writes 74 MB to `results/example`. To plot the electron density
+at the end of the run:
 
 ```python
 import h5py
