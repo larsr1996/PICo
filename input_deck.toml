@@ -1,0 +1,30 @@
+# Strong laser pulse: nonlinear plasma wave and self-injection of electrons
+
+[grid]
+length_x = 24e-6             # size of the window along x [m]
+length_y = 24e-6             # size of the window along y [m]
+cells_per_wavelength_x = 20
+cells_per_wavelength_y = 5
+distance = 100e-6            # distance that the window moves [m]
+cfl = 0.98                   # time step relative to the stability limit
+moving_window = true
+
+[laser]
+a0 = 4.0                     # normalised peak vector potential e A / (m c)
+wavelength = 0.8e-6          # [m]
+duration = 10e-15            # FWHM of the intensity [s]
+waist = 5e-6                 # radius where the intensity drops to 1/e^2 [m]
+center = 18e-6               # position of the pulse at t = 0 [m]
+focus = 30e-6                # position of the focus [m]
+
+[plasma]
+density = 2.61e25            # electrons per m^3
+start = 24e-6                # the density rises from here ... [m]
+ramp = 5e-6                  # ... over this length [m]
+particles_per_cell_x = 2
+particles_per_cell_y = 2
+
+[output]
+directory = "results/example"  # results are saved here
+num_snapshots_2d = 10        # how often the fields and the electron density are saved
+num_particle_data = 5        # how often all particles are saved

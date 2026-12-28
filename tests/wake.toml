@@ -1,0 +1,30 @@
+# Small and coarse simulation of a weak pulse for check_wake() in test_pico.py
+
+[grid]
+length_x = 20e-6
+length_y = 24e-6
+cells_per_wavelength_x = 16
+cells_per_wavelength_y = 3
+distance = 24e-6
+cfl = 0.98
+moving_window = true
+
+[laser]
+a0 = 0.3
+wavelength = 0.8e-6
+duration = 10e-15
+waist = 5e-6
+center = 13e-6
+focus = 30e-6
+
+[plasma]
+density = 1.74e25
+start = 20e-6
+ramp = 3e-6
+particles_per_cell_x = 2
+particles_per_cell_y = 1
+
+[output]
+directory = "wake"           # replaced by a temporary directory
+num_snapshots_2d = 1
+num_particle_data = 0
